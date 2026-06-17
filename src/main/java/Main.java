@@ -11,10 +11,16 @@ public class Main {
             System.out.print("$ ");
             String input = sc.nextLine();
             
-            if (input.equals("pwd")) {
+            List<String> parts = parseArgs(input);
+            if (parts.isEmpty()) continue;
+            
+            String cmd = parts.get(0);
+            
+            if (cmd.equals("pwd")) {
                 System.out.println(currentDir);
-            } else if (input.startsWith("cd ")) {
-                String path = input.substring(3);
+            } else if (cmd.equals("cd")) {
+                if (parts.size() < 2) continue;
+                String path = parts.get(1);
                 if (path.equals("~")) {
                     path = System.getenv("HOME");
                 }
@@ -25,27 +31,27 @@ public class Main {
                 if (dir.isDirectory()) {
                     currentDir = dir.getCanonicalPath();
                 } else {
-                    System.out.println("cd: " + path + ": No such file or directory");
+                    System.out.println("cd: " + parts.get(1) + ": No such file or directory");
                 }
-            } else if (input.startsWith("type ")) {
-                String cmd = input.substring(5);
-                if (cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd")) {
-                    System.out.println(cmd + " is a shell builtin");
+            } else if (cmd.equals("type")) {
+                if (parts.size() < 2) continue;
+                String target = parts.get(1);
+                if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd") || target.equals("cd")) {
+                    System.out.println(target + " is a shell builtin");
                 } else {
-                    String found = findInPath(cmd);
+                    String found = findInPath(target);
                     if (found != null) {
-                        System.out.println(cmd + " is " + found);
+                        System.out.println(target + " is " + found);
                     } else {
-                        System.out.println(cmd + ": not found");
+                        System.out.println(target + ": not found");
                     }
                 }
-            } else if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
-            } else if (input.equals("exit 0") || input.equals("exit")) {
+            } else if (cmd.equals("echo")) {
+                List<String> echoArgs = parts.subList(1, parts.size());
+                System.out.println(String.join(" ", echoArgs));
+            } else if (cmd.equals("exit")) {
                 break;
             } else {
-                String[] parts = input.split("\\s+");
-                String cmd = parts[0];
                 String found = findInPath(cmd);
                 if (found != null) {
                     new ProcessBuilder(parts).directory(new File(currentDir)).inheritIO().start().waitFor();
@@ -54,6 +60,30 @@ public class Main {
                 }
             }
         }
+    }
+    
+    private static List<String> parseArgs(String input) {
+        List<String> args = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuotes = false;
+        
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+            } else if (c == ' ' && !inSingleQuotes) {
+                if (current.length() > 0) {
+                    args.add(current.toString());
+                    current = new StringBuilder();
+                }
+            } else {
+                current.append(c);
+            }
+        }
+        if (current.length() > 0) {
+            args.add(current.toString());
+        }
+        return args;
     }
     
     private static String findInPath(String cmd) {
