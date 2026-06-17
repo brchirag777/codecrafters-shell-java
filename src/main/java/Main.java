@@ -16,9 +16,12 @@ public class Main {
             } else if (input.startsWith("cd ")) {
                 String path = input.substring(3);
                 File dir = new File(path);
-                if (dir.isAbsolute() && dir.isDirectory()) {
+                if (!dir.isAbsolute()) {
+                    dir = new File(currentDir, path);
+                }
+                if (dir.isDirectory()) {
                     currentDir = dir.getCanonicalPath();
-                } else if (path.startsWith("/")) {
+                } else {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
             } else if (input.startsWith("type ")) {
