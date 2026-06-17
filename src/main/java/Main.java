@@ -1,7 +1,9 @@
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Scanner;
 
 public class Main {
     private static String currentDir = System.getProperty("user.dir");
@@ -93,16 +95,14 @@ public class Main {
                         .directory(new File(currentDir))
                         .redirectInput(ProcessBuilder.Redirect.INHERIT);
                     if (stdoutFile != null) {
-                        File outFile = new File(stdoutFile);
-                        ensureParentDir(outFile);
-                        pb.redirectOutput(outFile);
+                        File outFile = prepareRedirectFile(stdoutFile);
+                        if (outFile != null) pb.redirectOutput(outFile);
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
                     if (stderrFile != null) {
-                        File errFile = new File(stderrFile);
-                        ensureParentDir(errFile);
-                        pb.redirectError(errFile);
+                        File errFile = prepareRedirectFile(stderrFile);
+                        if (errFile != null) pb.redirectError(errFile);
                     } else {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
@@ -114,17 +114,28 @@ public class Main {
         }
     }
 
-    private static void ensureParentDir(File file) {
-        File parent = file.getParentFile();
-        if (parent != null && !parent.exists()) {
-            parent.mkdirs();
+    private static File prepareRedirectFile(String filename) {
+        try {
+            File file = new File(filename);
+            File parent = file.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            file.createNewFile();
+            return file;
+        } catch (IOException e) {
+            System.out.println(filename + ": " + e.getMessage());
+            return null;
         }
     }
 
     private static void writeToFile(String content, String filename) {
         try {
             File file = new File(filename);
-            ensureParentDir(file);
+            File parent = file.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
             try (FileWriter writer = new FileWriter(file)) {
                 writer.write(content);
                 writer.write(System.lineSeparator());
