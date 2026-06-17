@@ -115,35 +115,47 @@ public class Main {
     }
 
     private static File prepareRedirectFile(String filename) {
-        try {
-            File file = new File(filename);
-            File parent = file.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
-            }
-            file.createNewFile();
-            return file;
-        } catch (IOException e) {
-            System.out.println(filename + ": " + e.getMessage());
-            return null;
+    try {
+        File file = new File(filename);
+
+        if (!file.isAbsolute()) {
+            file = new File(currentDir, filename);
         }
+
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
+
+        file.createNewFile();
+        return file;
+    } catch (IOException e) {
+        System.out.println(filename + ": " + e.getMessage());
+        return null;
     }
+}
 
     private static void writeToFile(String content, String filename) {
-        try {
-            File file = new File(filename);
-            File parent = file.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
-            }
-            try (FileWriter writer = new FileWriter(file)) {
-                writer.write(content);
-                writer.write(System.lineSeparator());
-            }
-        } catch (IOException e) {
-            System.out.println(filename + ": " + e.getMessage());
+    try {
+        File file = new File(filename);
+
+        if (!file.isAbsolute()) {
+            file = new File(currentDir, filename);
         }
+
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
+
+        try (FileWriter writer = new FileWriter(file)) {
+            writer.write(content);
+            writer.write(System.lineSeparator());
+        }
+    } catch (IOException e) {
+        System.out.println(filename + ": " + e.getMessage());
     }
+}
 
     private static List<String> parseArgs(String input) {
         List<String> args = new ArrayList<>();
