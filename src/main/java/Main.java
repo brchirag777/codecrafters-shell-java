@@ -93,12 +93,18 @@ public class Main {
                         .directory(new File(currentDir))
                         .redirectInput(ProcessBuilder.Redirect.INHERIT);
                     if (stdoutFile != null) {
-                        pb.redirectOutput(new File(stdoutFile));
+                        File outFile = new File(stdoutFile);
+                        File parent = outFile.getParentFile();
+                        if (parent != null) parent.mkdirs();
+                        pb.redirectOutput(outFile);
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
                     if (stderrFile != null) {
-                        pb.redirectError(new File(stderrFile));
+                        File errFile = new File(stderrFile);
+                        File parent = errFile.getParentFile();
+                        if (parent != null) parent.mkdirs();
+                        pb.redirectError(errFile);
                     } else {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
@@ -111,9 +117,14 @@ public class Main {
     }
 
     private static void writeToFile(String content, String filename) {
-        try (FileWriter writer = new FileWriter(filename)) {
-            writer.write(content);
-            writer.write(System.lineSeparator());
+        try {
+            File file = new File(filename);
+            File parent = file.getParentFile();
+            if (parent != null) parent.mkdirs();
+            try (FileWriter writer = new FileWriter(file)) {
+                writer.write(content);
+                writer.write(System.lineSeparator());
+            }
         } catch (IOException e) {
             System.out.println(filename + ": " + e.getMessage());
         }
