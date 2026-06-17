@@ -8,8 +8,13 @@ public class Main {
         while(true){
         System.out.print("$ ");
         String input = sc.nextLine();
+
+        if(input.startsWith("echo")){
+            System.out.println(input);
+        }
+
         if(input.equals("exit"))break;
-        System.out.println(input+": command not found");
+        // System.out.println(input+": command not found");
         }
     }
 }
