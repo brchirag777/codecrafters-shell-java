@@ -16,30 +16,29 @@ public class Main {
             List<String> parts = parseArgs(input);
             if (parts.isEmpty()) continue;
 
-            int redirectIndex = -1;
-            String redirectFile = null;
+            String stdoutFile = null;
+            String stderrFile = null;
+            List<String> cmdParts = new ArrayList<>();
             for (int i = 0; i < parts.size(); i++) {
                 String p = parts.get(i);
-                if (p.equals(">") || p.equals("1>")) {
-                    redirectIndex = i;
-                    if (i + 1 < parts.size()) {
-                        redirectFile = parts.get(i + 1);
-                    }
-                    break;
+                if ((p.equals(">") || p.equals("1>")) && i + 1 < parts.size()) {
+                    stdoutFile = parts.get(i + 1);
+                    i++;
+                } else if (p.equals("2>") && i + 1 < parts.size()) {
+                    stderrFile = parts.get(i + 1);
+                    i++;
+                } else {
+                    cmdParts.add(p);
                 }
             }
-
-            List<String> cmdParts = redirectIndex >= 0
-                ? parts.subList(0, redirectIndex)
-                : parts;
 
             if (cmdParts.isEmpty()) continue;
             String cmd = cmdParts.get(0);
 
             if (cmd.equals("pwd")) {
                 String output = currentDir;
-                if (redirectFile != null) {
-                    writeToFile(output, redirectFile);
+                if (stdoutFile != null) {
+                    writeToFile(output, stdoutFile);
                 } else {
                     System.out.println(output);
                 }
@@ -72,16 +71,16 @@ public class Main {
                         output = target + ": not found";
                     }
                 }
-                if (redirectFile != null) {
-                    writeToFile(output, redirectFile);
+                if (stdoutFile != null) {
+                    writeToFile(output, stdoutFile);
                 } else {
                     System.out.println(output);
                 }
             } else if (cmd.equals("echo")) {
                 List<String> echoArgs = cmdParts.subList(1, cmdParts.size());
                 String output = String.join(" ", echoArgs);
-                if (redirectFile != null) {
-                    writeToFile(output, redirectFile);
+                if (stdoutFile != null) {
+                    writeToFile(output, stdoutFile);
                 } else {
                     System.out.println(output);
                 }
@@ -91,13 +90,17 @@ public class Main {
                 String found = findInPath(cmd);
                 if (found != null) {
                     ProcessBuilder pb = new ProcessBuilder(cmdParts)
-                        .directory(new File(currentDir));
-                    if (redirectFile != null) {
-                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                        pb.redirectOutput(new File(redirectFile));
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        .directory(new File(currentDir))
+                        .redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    if (stdoutFile != null) {
+                        pb.redirectOutput(new File(stdoutFile));
                     } else {
-                        pb.inheritIO();
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    if (stderrFile != null) {
+                        pb.redirectError(new File(stderrFile));
+                    } else {
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
                     pb.start().waitFor();
                 } else {
