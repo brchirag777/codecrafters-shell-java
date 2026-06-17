@@ -94,16 +94,14 @@ public class Main {
                         .redirectInput(ProcessBuilder.Redirect.INHERIT);
                     if (stdoutFile != null) {
                         File outFile = new File(stdoutFile);
-                        File parent = outFile.getParentFile();
-                        if (parent != null) parent.mkdirs();
+                        ensureParentDir(outFile);
                         pb.redirectOutput(outFile);
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
                     if (stderrFile != null) {
                         File errFile = new File(stderrFile);
-                        File parent = errFile.getParentFile();
-                        if (parent != null) parent.mkdirs();
+                        ensureParentDir(errFile);
                         pb.redirectError(errFile);
                     } else {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
@@ -116,11 +114,17 @@ public class Main {
         }
     }
 
+    private static void ensureParentDir(File file) {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
+    }
+
     private static void writeToFile(String content, String filename) {
         try {
             File file = new File(filename);
-            File parent = file.getParentFile();
-            if (parent != null) parent.mkdirs();
+            ensureParentDir(file);
             try (FileWriter writer = new FileWriter(file)) {
                 writer.write(content);
                 writer.write(System.lineSeparator());
