@@ -17,7 +17,7 @@ public class Main {
                 System.out.println("invalid_command: not found");
             }
             else{
-                System.out.println(input+": command not found");
+                System.out.println(input.substring(5)+": not found");
             }
         }
 
