@@ -26,7 +26,14 @@ public class Main {
             } else if (input.equals("exit 0") || input.equals("exit")) {
                 break;
             } else {
-                System.out.println(input + ": command not found");
+                String[] parts = input.split("\\s+");
+                String cmd = parts[0];
+                String found = findInPath(cmd);
+                if (found != null) {
+                    new ProcessBuilder(parts).inheritIO().start().waitFor();
+                } else {
+                    System.out.println(input + ": command not found");
+                }
             }
         }
     }
