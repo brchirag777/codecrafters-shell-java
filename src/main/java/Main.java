@@ -1,4 +1,6 @@
 import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.util.*;
 
 public class Main {
@@ -14,13 +16,36 @@ public class Main {
             List<String> parts = parseArgs(input);
             if (parts.isEmpty()) continue;
 
-            String cmd = parts.get(0);
+            int redirectIndex = -1;
+            String redirectFile = null;
+            for (int i = 0; i < parts.size(); i++) {
+                String p = parts.get(i);
+                if (p.equals(">") || p.equals("1>")) {
+                    redirectIndex = i;
+                    if (i + 1 < parts.size()) {
+                        redirectFile = parts.get(i + 1);
+                    }
+                    break;
+                }
+            }
+
+            List<String> cmdParts = redirectIndex >= 0
+                ? parts.subList(0, redirectIndex)
+                : parts;
+
+            if (cmdParts.isEmpty()) continue;
+            String cmd = cmdParts.get(0);
 
             if (cmd.equals("pwd")) {
-                System.out.println(currentDir);
+                String output = currentDir;
+                if (redirectFile != null) {
+                    writeToFile(output, redirectFile);
+                } else {
+                    System.out.println(output);
+                }
             } else if (cmd.equals("cd")) {
-                if (parts.size() < 2) continue;
-                String path = parts.get(1);
+                if (cmdParts.size() < 2) continue;
+                String path = cmdParts.get(1);
                 if (path.equals("~")) {
                     path = System.getenv("HOME");
                 }
@@ -31,34 +56,63 @@ public class Main {
                 if (dir.isDirectory()) {
                     currentDir = dir.getCanonicalPath();
                 } else {
-                    System.out.println("cd: " + parts.get(1) + ": No such file or directory");
+                    System.out.println("cd: " + cmdParts.get(1) + ": No such file or directory");
                 }
             } else if (cmd.equals("type")) {
-                if (parts.size() < 2) continue;
-                String target = parts.get(1);
+                if (cmdParts.size() < 2) continue;
+                String target = cmdParts.get(1);
+                String output;
                 if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd") || target.equals("cd")) {
-                    System.out.println(target + " is a shell builtin");
+                    output = target + " is a shell builtin";
                 } else {
                     String found = findInPath(target);
                     if (found != null) {
-                        System.out.println(target + " is " + found);
+                        output = target + " is " + found;
                     } else {
-                        System.out.println(target + ": not found");
+                        output = target + ": not found";
                     }
                 }
+                if (redirectFile != null) {
+                    writeToFile(output, redirectFile);
+                } else {
+                    System.out.println(output);
+                }
             } else if (cmd.equals("echo")) {
-                List<String> echoArgs = parts.subList(1, parts.size());
-                System.out.println(String.join(" ", echoArgs));
+                List<String> echoArgs = cmdParts.subList(1, cmdParts.size());
+                String output = String.join(" ", echoArgs);
+                if (redirectFile != null) {
+                    writeToFile(output, redirectFile);
+                } else {
+                    System.out.println(output);
+                }
             } else if (cmd.equals("exit")) {
                 break;
             } else {
                 String found = findInPath(cmd);
                 if (found != null) {
-                    new ProcessBuilder(parts).directory(new File(currentDir)).inheritIO().start().waitFor();
+                    ProcessBuilder pb = new ProcessBuilder(cmdParts)
+                        .directory(new File(currentDir));
+                    if (redirectFile != null) {
+                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                        pb.redirectOutput(new File(redirectFile));
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    } else {
+                        pb.inheritIO();
+                    }
+                    pb.start().waitFor();
                 } else {
                     System.out.println(input + ": command not found");
                 }
             }
+        }
+    }
+
+    private static void writeToFile(String content, String filename) {
+        try (FileWriter writer = new FileWriter(filename)) {
+            writer.write(content);
+            writer.write(System.lineSeparator());
+        } catch (IOException e) {
+            System.out.println(filename + ": " + e.getMessage());
         }
     }
 
