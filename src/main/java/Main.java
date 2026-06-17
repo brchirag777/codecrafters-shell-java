@@ -11,6 +11,7 @@ public class Main {
 
         if(input.startsWith("echo")){
             System.out.println(input.substring(5));
+            continue;
         }
 
         if(input.equals("exit"))break;
