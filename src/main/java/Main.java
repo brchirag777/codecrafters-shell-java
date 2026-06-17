@@ -9,7 +9,13 @@ public class Main {
     public static void main(String[] args) throws IOException {
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
         String line;
-        while ((line = reader.readLine()) != null) {
+        while (true) {
+            System.out.print("$ ");
+            System.out.flush();
+            line = reader.readLine();
+            if (line == null) {
+                break;
+            }
             line = line.trim();
             if (line.isEmpty()) {
                 continue;
