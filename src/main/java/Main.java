@@ -27,24 +27,32 @@ public class Main {
     private static void execute(String line) {
         List<String> tokens = tokenize(line);
 
+        String stdoutFile = null;
         String stderrFile = null;
-        int redirectIndex = -1;
+        int firstRedirect = -1;
         for (int i = 0; i < tokens.size(); i++) {
-            if (tokens.get(i).equals("2>")) {
+            String t = tokens.get(i);
+            if (t.equals("2>") && i + 1 < tokens.size()) {
                 stderrFile = tokens.get(i + 1);
-                redirectIndex = i;
-                break;
+                if (firstRedirect == -1) firstRedirect = i;
+                i++;
+            } else if (t.equals(">") && i + 1 < tokens.size()) {
+                stdoutFile = tokens.get(i + 1);
+                if (firstRedirect == -1) firstRedirect = i;
+                i++;
             }
         }
 
         List<String> commandTokens;
-        if (redirectIndex != -1) {
-            commandTokens = new ArrayList<>(tokens.subList(0, redirectIndex));
+        if (firstRedirect != -1) {
+            commandTokens = new ArrayList<>(tokens.subList(0, firstRedirect));
         } else {
             commandTokens = tokens;
         }
 
         if (commandTokens.isEmpty()) {
+            if (stdoutFile != null) createFile(stdoutFile);
+            if (stderrFile != null) createFile(stderrFile);
             return;
         }
 
@@ -60,51 +68,48 @@ public class Main {
                 if (i > 1) sb.append(" ");
                 sb.append(commandTokens.get(i));
             }
-            System.out.println(sb.toString());
-            if (stderrFile != null) {
-                createFile(stderrFile);
-            }
+            sb.append("\n");
+            writeStdout(sb.toString(), stdoutFile);
+            if (stderrFile != null) createFile(stderrFile);
             return;
         }
 
         if (program.equals("type")) {
             if (commandTokens.size() < 2) {
-                if (stderrFile != null) {
-                    createFile(stderrFile);
-                }
+                if (stdoutFile != null) createFile(stdoutFile);
+                if (stderrFile != null) createFile(stderrFile);
                 return;
             }
             String arg = commandTokens.get(1);
             String builtinPath = checkBuiltin(arg);
             if (builtinPath != null) {
-                System.out.println(arg + " is a shell builtin");
+                writeStdout(arg + " is a shell builtin\n", stdoutFile);
             } else {
                 String path = findInPath(arg);
                 if (path != null) {
-                    System.out.println(arg + " is " + path);
+                    writeStdout(arg + " is " + path + "\n", stdoutFile);
                 } else {
+                    if (stderrFile != null) {
+                        createFile(stderrFile);
+                    }
                     System.err.println(arg + ": not found");
+                    if (stdoutFile != null) createFile(stdoutFile);
                 }
             }
-            if (stderrFile != null) {
-                createFile(stderrFile);
-            }
+            if (stderrFile != null) createFile(stderrFile);
             return;
         }
 
         if (program.equals("pwd")) {
-            System.out.println(System.getProperty("user.dir"));
-            if (stderrFile != null) {
-                createFile(stderrFile);
-            }
+            writeStdout(System.getProperty("user.dir") + "\n", stdoutFile);
+            if (stderrFile != null) createFile(stderrFile);
             return;
         }
 
         if (program.equals("cd")) {
             if (commandTokens.size() < 2) {
-                if (stderrFile != null) {
-                    createFile(stderrFile);
-                }
+                if (stdoutFile != null) createFile(stdoutFile);
+                if (stderrFile != null) createFile(stderrFile);
                 return;
             }
             File dir = new File(commandTokens.get(1));
@@ -116,29 +121,33 @@ public class Main {
             } else {
                 System.err.println("cd: " + commandTokens.get(1) + ": No such file or directory");
             }
-            if (stderrFile != null) {
-                createFile(stderrFile);
-            }
+            if (stdoutFile != null) createFile(stdoutFile);
+            if (stderrFile != null) createFile(stderrFile);
             return;
         }
 
         ProcessBuilder pb = new ProcessBuilder(commandTokens);
         pb.directory(new File(System.getProperty("user.dir")));
         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+
+        if (stdoutFile != null) {
+            File outFile = ensureFile(stdoutFile);
+            if (outFile != null) {
+                pb.redirectOutput(outFile);
+            } else {
+                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            }
+        } else {
+            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        }
 
         if (stderrFile != null) {
-            File errFile = new File(stderrFile);
-            File parent = errFile.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
+            File errFile = ensureFile(stderrFile);
+            if (errFile != null) {
+                pb.redirectError(errFile);
+            } else {
+                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
             }
-            try {
-                errFile.createNewFile();
-            } catch (IOException e) {
-                // ignore
-            }
-            pb.redirectError(errFile);
         } else {
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
@@ -151,7 +160,7 @@ public class Main {
         }
     }
 
-    private static void createFile(String path) {
+    private static File ensureFile(String path) {
         File f = new File(path);
         File parent = f.getParentFile();
         if (parent != null && !parent.exists()) {
@@ -162,6 +171,24 @@ public class Main {
         } catch (IOException e) {
             // ignore
         }
+        return f;
+    }
+
+    private static void writeStdout(String content, String stdoutFile) {
+        if (stdoutFile != null) {
+            File f = ensureFile(stdoutFile);
+            try (java.io.FileWriter w = new java.io.FileWriter(f, false)) {
+                w.write(content);
+            } catch (IOException e) {
+                System.err.println(stdoutFile + ": " + e.getMessage());
+            }
+        } else {
+            System.out.print(content);
+        }
+    }
+
+    private static void createFile(String path) {
+        ensureFile(path);
     }
 
     private static List<String> tokenize(String line) {
