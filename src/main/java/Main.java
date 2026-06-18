@@ -112,9 +112,10 @@ public class Main {
                 if (stderrFile != null) createFile(stderrFile);
                 return;
             }
-            File dir = new File(commandTokens.get(1));
+            String target = expandTilde(commandTokens.get(1));
+            File dir = new File(target);
             if (!dir.isAbsolute()) {
-                dir = new File(System.getProperty("user.dir"), commandTokens.get(1));
+                dir = new File(System.getProperty("user.dir"), target);
             }
             if (dir.isDirectory()) {
                 System.setProperty("user.dir", dir.getAbsolutePath());
@@ -189,6 +190,16 @@ public class Main {
 
     private static void createFile(String path) {
         ensureFile(path);
+    }
+
+    private static String expandTilde(String path) {
+        if (path.equals("~")) {
+            return System.getProperty("user.home");
+        }
+        if (path.startsWith("~/")) {
+            return System.getProperty("user.home") + path.substring(1);
+        }
+        return path;
     }
 
     private static List<String> tokenize(String line) {
