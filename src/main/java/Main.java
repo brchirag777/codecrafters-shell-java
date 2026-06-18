@@ -193,11 +193,13 @@ public class Main {
     }
 
     private static String expandTilde(String path) {
+        String home = System.getenv("HOME");
+        if (home == null) home = System.getProperty("user.home");
         if (path.equals("~")) {
-            return System.getProperty("user.home");
+            return home;
         }
         if (path.startsWith("~/")) {
-            return System.getProperty("user.home") + path.substring(1);
+            return home + path.substring(1);
         }
         return path;
     }
