@@ -36,7 +36,7 @@ public class Main {
                 stderrFile = tokens.get(i + 1);
                 if (firstRedirect == -1) firstRedirect = i;
                 i++;
-            } else if (t.equals(">") && i + 1 < tokens.size()) {
+            } else if ((t.equals(">") || t.equals("1>")) && i + 1 < tokens.size()) {
                 stdoutFile = tokens.get(i + 1);
                 if (firstRedirect == -1) firstRedirect = i;
                 i++;
