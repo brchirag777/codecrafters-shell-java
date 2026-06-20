@@ -19,6 +19,7 @@ public class Main {
             String stdoutFile = null;
             String stderrFile = null;
             boolean stdoutAppend = false;
+            boolean stderrAppend = false;
             int firstRedirect = -1;
             for (int i = 0; i < parts.size(); i++) {
                 String p = parts.get(i);
@@ -34,6 +35,12 @@ public class Main {
                     i++;
                 } else if (p.equals("2>") && i + 1 < parts.size()) {
                     stderrFile = parts.get(i + 1);
+                    stderrAppend = false;
+                    if (firstRedirect == -1) firstRedirect = i;
+                    i++;
+                } else if (p.equals("2>>") && i + 1 < parts.size()) {
+                    stderrFile = parts.get(i + 1);
+                    stderrAppend = true;
                     if (firstRedirect == -1) firstRedirect = i;
                     i++;
                 }
@@ -131,7 +138,11 @@ public class Main {
                 }
                 if (stderrFile != null) {
                     File f = ensureFile(stderrFile);
-                    pb.redirectError(f);
+                    if (stderrAppend) {
+                        pb.redirectError(ProcessBuilder.Redirect.appendTo(f));
+                    } else {
+                        pb.redirectError(f);
+                    }
                 }
 
                 try {
@@ -253,3 +264,4 @@ public class Main {
         return null;
     }
 }
+
