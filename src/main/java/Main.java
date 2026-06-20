@@ -151,13 +151,22 @@ public class Main {
             } else if (cmd.equals("exit")) {
                 break;
             } else if (cmd.equals("jobs")) {
-                checkCompletedJobs();
+                List<Integer> doneIndices = new ArrayList<>();
                 for (int i = 0; i < jobTable.size(); i++) {
                     Job job = jobTable.get(i);
                     char indicator = (i == jobTable.size() - 1) ? '+'
                         : (i == jobTable.size() - 2) ? '-' : ' ';
-                    System.out.println(String.format("[%d]%c  %-22s  %s &",
-                        job.jobNum, indicator, "Running", job.command));
+                    boolean alive = job.process.isAlive();
+                    String status = alive ? "Running" : "Done";
+                    String suffix = alive ? " &" : "";
+                    System.out.println(String.format("[%d]%c  %-22s  %s%s",
+                        job.jobNum, indicator, status, job.command, suffix));
+                    if (!alive) {
+                        doneIndices.add(i);
+                    }
+                }
+                for (int i = doneIndices.size() - 1; i >= 0; i--) {
+                    jobTable.remove((int) doneIndices.get(i));
                 }
             } else {
                 ProcessBuilder pb = new ProcessBuilder(cmdParts)
