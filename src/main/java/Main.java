@@ -94,7 +94,7 @@ public class Main {
                 }
                 String target = cmdParts.get(1);
                 String output;
-                if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd") || target.equals("cd")) {
+                if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd") || target.equals("cd") || target.equals("jobs")) {
                     output = target + " is a shell builtin";
                 } else {
                     String found = findInPath(target);
@@ -121,6 +121,8 @@ public class Main {
                 if (stderrFile != null) ensureFile(stderrFile);
             } else if (cmd.equals("exit")) {
                 break;
+            } else if (cmd.equals("jobs")) {
+                // empty implementation for now
             } else {
                 ProcessBuilder pb = new ProcessBuilder(cmdParts)
                     .directory(new File(currentDir));
