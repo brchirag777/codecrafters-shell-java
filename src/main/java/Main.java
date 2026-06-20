@@ -1,6 +1,8 @@
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
 
 public class Main {
@@ -40,6 +42,25 @@ public class Main {
                     checkCompletedJobs();
                     continue;
                 }
+            }
+
+            List<List<String>> pipelineSegments = new ArrayList<>();
+            List<String> currentSeg = new ArrayList<>();
+            for (String p : parts) {
+                if (p.equals("|")) {
+                    pipelineSegments.add(currentSeg);
+                    currentSeg = new ArrayList<>();
+                } else {
+                    currentSeg.add(p);
+                }
+            }
+            pipelineSegments.add(currentSeg);
+            pipelineSegments.removeIf(List::isEmpty);
+
+            if (pipelineSegments.size() > 1) {
+                executePipeline(pipelineSegments, background, input);
+                checkCompletedJobs();
+                continue;
             }
 
             String stdoutFile = null;
@@ -238,6 +259,181 @@ public class Main {
             if (job.jobNum > max) max = job.jobNum;
         }
         return max + 1;
+    }
+
+    private static void executePipeline(List<List<String>> segments, boolean background, String originalInput) {
+        int n = segments.size();
+        List<Process> processes = new ArrayList<>();
+        List<Thread> threads = new ArrayList<>();
+        InputStream prevStream = null;
+
+        for (int i = 0; i < n; i++) {
+            List<String> parts = segments.get(i);
+
+            String stdoutFile = null;
+            String stderrFile = null;
+            boolean stdoutAppend = false;
+            boolean stderrAppend = false;
+            int firstRedirect = -1;
+            for (int j = 0; j < parts.size(); j++) {
+                String p = parts.get(j);
+                if ((p.equals(">") || p.equals("1>")) && j + 1 < parts.size()) {
+                    stdoutFile = parts.get(j + 1);
+                    stdoutAppend = false;
+                    if (firstRedirect == -1) firstRedirect = j;
+                    j++;
+                } else if ((p.equals(">>") || p.equals("1>>")) && j + 1 < parts.size()) {
+                    stdoutFile = parts.get(j + 1);
+                    stdoutAppend = true;
+                    if (firstRedirect == -1) firstRedirect = j;
+                    j++;
+                } else if (p.equals("2>") && j + 1 < parts.size()) {
+                    stderrFile = parts.get(j + 1);
+                    stderrAppend = false;
+                    if (firstRedirect == -1) firstRedirect = j;
+                    j++;
+                } else if (p.equals("2>>") && j + 1 < parts.size()) {
+                    stderrFile = parts.get(j + 1);
+                    stderrAppend = true;
+                    if (firstRedirect == -1) firstRedirect = j;
+                    j++;
+                }
+            }
+
+            List<String> cmdParts = firstRedirect >= 0
+                ? new ArrayList<>(parts.subList(0, firstRedirect))
+                : parts;
+
+            if (cmdParts.isEmpty()) continue;
+            String cmd = cmdParts.get(0);
+
+            if (isBuiltin(cmd)) {
+                String output = executeBuiltinCapture(cmd, cmdParts);
+                if (output == null) {
+                    prevStream = new ByteArrayInputStream(new byte[0]);
+                    continue;
+                }
+                if (i == n - 1) {
+                    if (stdoutFile != null) {
+                        writeToFile(output, stdoutFile, stdoutAppend);
+                    } else {
+                        System.out.println(output);
+                    }
+                } else {
+                    prevStream = new ByteArrayInputStream(
+                        (output + System.lineSeparator()).getBytes());
+                }
+            } else {
+                ProcessBuilder pb = new ProcessBuilder(cmdParts)
+                    .directory(new File(currentDir));
+                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                if (i == 0) {
+                    pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                } else {
+                    pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+                }
+
+                if (i == n - 1) {
+                    if (stdoutFile != null) {
+                        File f = ensureFile(stdoutFile);
+                        if (stdoutAppend) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(f));
+                        } else {
+                            pb.redirectOutput(f);
+                        }
+                    } else {
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+                } else {
+                    pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                }
+
+                if (stderrFile != null) {
+                    File f = ensureFile(stderrFile);
+                    if (stderrAppend) {
+                        pb.redirectError(ProcessBuilder.Redirect.appendTo(f));
+                    } else {
+                        pb.redirectError(f);
+                    }
+                }
+
+                try {
+                    Process p = pb.start();
+                    processes.add(p);
+
+                    if (prevStream != null) {
+                        InputStream ps = prevStream;
+                        Thread t = new Thread(() -> {
+                            try {
+                                byte[] buf = new byte[4096];
+                                int len;
+                                while ((len = ps.read(buf)) != -1) {
+                                    p.getOutputStream().write(buf, 0, len);
+                                    p.getOutputStream().flush();
+                                }
+                                p.getOutputStream().close();
+                            } catch (IOException e) {
+                                // ignore
+                            }
+                        });
+                        t.start();
+                        threads.add(t);
+                    }
+
+                    if (i < n - 1) {
+                        prevStream = p.getInputStream();
+                    } else {
+                        prevStream = null;
+                    }
+                } catch (IOException e) {
+                    System.err.println(cmd + ": command not found");
+                    break;
+                }
+            }
+        }
+
+        for (Thread t : threads) {
+            try { t.join(); } catch (InterruptedException e) { }
+        }
+
+        if (background && !processes.isEmpty()) {
+            Process lastProcess = processes.get(processes.size() - 1);
+            int jobNum = nextJobNum();
+            System.out.println("[" + jobNum + "] " + lastProcess.pid());
+            jobTable.add(new Job(jobNum, lastProcess, originalInput));
+        } else {
+            for (Process p : processes) {
+                try { p.waitFor(); } catch (InterruptedException e) { }
+            }
+        }
+    }
+
+    private static boolean isBuiltin(String cmd) {
+        return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type")
+            || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs");
+    }
+
+    private static String executeBuiltinCapture(String cmd, List<String> cmdParts) {
+        if (cmd.equals("echo")) {
+            return String.join(" ", cmdParts.subList(1, cmdParts.size()));
+        } else if (cmd.equals("pwd")) {
+            return currentDir;
+        } else if (cmd.equals("type")) {
+            if (cmdParts.size() < 2) return "";
+            String target = cmdParts.get(1);
+            if (isBuiltin(target)) {
+                return target + " is a shell builtin";
+            } else {
+                String found = findInPath(target);
+                if (found != null) {
+                    return target + " is " + found;
+                } else {
+                    return target + ": not found";
+                }
+            }
+        }
+        return null;
     }
 
     private static String normalizePath(String path) {
