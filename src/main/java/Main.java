@@ -18,11 +18,18 @@ public class Main {
 
             String stdoutFile = null;
             String stderrFile = null;
+            boolean stdoutAppend = false;
             int firstRedirect = -1;
             for (int i = 0; i < parts.size(); i++) {
                 String p = parts.get(i);
                 if ((p.equals(">") || p.equals("1>")) && i + 1 < parts.size()) {
                     stdoutFile = parts.get(i + 1);
+                    stdoutAppend = false;
+                    if (firstRedirect == -1) firstRedirect = i;
+                    i++;
+                } else if ((p.equals(">>") || p.equals("1>>")) && i + 1 < parts.size()) {
+                    stdoutFile = parts.get(i + 1);
+                    stdoutAppend = true;
                     if (firstRedirect == -1) firstRedirect = i;
                     i++;
                 } else if (p.equals("2>") && i + 1 < parts.size()) {
@@ -46,7 +53,7 @@ public class Main {
             if (cmd.equals("pwd")) {
                 String output = currentDir;
                 if (stdoutFile != null) {
-                    writeToFile(output, stdoutFile);
+                    writeToFile(output, stdoutFile, stdoutAppend);
                 } else {
                     System.out.println(output);
                 }
@@ -91,7 +98,7 @@ public class Main {
                     }
                 }
                 if (stdoutFile != null) {
-                    writeToFile(output, stdoutFile);
+                    writeToFile(output, stdoutFile, stdoutAppend);
                 } else {
                     System.out.println(output);
                 }
@@ -100,7 +107,7 @@ public class Main {
                 List<String> echoArgs = cmdParts.subList(1, cmdParts.size());
                 String output = String.join(" ", echoArgs);
                 if (stdoutFile != null) {
-                    writeToFile(output, stdoutFile);
+                    writeToFile(output, stdoutFile, stdoutAppend);
                 } else {
                     System.out.println(output);
                 }
@@ -116,7 +123,11 @@ public class Main {
 
                 if (stdoutFile != null) {
                     File f = ensureFile(stdoutFile);
-                    pb.redirectOutput(f);
+                    if (stdoutAppend) {
+                        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(f));
+                    } else {
+                        pb.redirectOutput(f);
+                    }
                 }
                 if (stderrFile != null) {
                     File f = ensureFile(stderrFile);
@@ -159,8 +170,9 @@ public class Main {
         return result.toString();
     }
 
-    private static void writeToFile(String content, String filename) {
-        try (FileWriter writer = new FileWriter(filename)) {
+    private static void writeToFile(String content, String filename, boolean append) {
+        ensureFile(filename);
+        try (FileWriter writer = new FileWriter(filename, append)) {
             writer.write(content);
             writer.write(System.lineSeparator());
         } catch (IOException e) {
