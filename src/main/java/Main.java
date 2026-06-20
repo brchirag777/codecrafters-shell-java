@@ -5,6 +5,19 @@ import java.util.*;
 
 public class Main {
     private static String currentDir = System.getProperty("user.dir");
+    private static List<Job> jobTable = new ArrayList<>();
+
+    static class Job {
+        int jobNum;
+        Process process;
+        String command;
+
+        Job(int jobNum, Process process, String command) {
+            this.jobNum = jobNum;
+            this.process = process;
+            this.command = command;
+        }
+    }
 
     public static void main(String[] args) {
         Scanner sc = new Scanner(System.in);
@@ -14,7 +27,20 @@ public class Main {
             String input = sc.nextLine();
 
             List<String> parts = parseArgs(input);
-            if (parts.isEmpty()) continue;
+            if (parts.isEmpty()) {
+                checkCompletedJobs();
+                continue;
+            }
+
+            boolean background = false;
+            if (parts.get(parts.size() - 1).equals("&")) {
+                background = true;
+                parts = new ArrayList<>(parts.subList(0, parts.size() - 1));
+                if (parts.isEmpty()) {
+                    checkCompletedJobs();
+                    continue;
+                }
+            }
 
             String stdoutFile = null;
             String stderrFile = null;
@@ -53,6 +79,7 @@ public class Main {
             if (cmdParts.isEmpty()) {
                 if (stdoutFile != null) ensureFile(stdoutFile);
                 if (stderrFile != null) ensureFile(stderrFile);
+                checkCompletedJobs();
                 continue;
             }
             String cmd = cmdParts.get(0);
@@ -69,6 +96,7 @@ public class Main {
                 if (cmdParts.size() < 2) {
                     if (stdoutFile != null) ensureFile(stdoutFile);
                     if (stderrFile != null) ensureFile(stderrFile);
+                    checkCompletedJobs();
                     continue;
                 }
                 String path = cmdParts.get(1);
@@ -90,6 +118,7 @@ public class Main {
                 if (cmdParts.size() < 2) {
                     if (stdoutFile != null) ensureFile(stdoutFile);
                     if (stderrFile != null) ensureFile(stderrFile);
+                    checkCompletedJobs();
                     continue;
                 }
                 String target = cmdParts.get(1);
@@ -122,7 +151,14 @@ public class Main {
             } else if (cmd.equals("exit")) {
                 break;
             } else if (cmd.equals("jobs")) {
-                // empty implementation for now
+                checkCompletedJobs();
+                for (int i = 0; i < jobTable.size(); i++) {
+                    Job job = jobTable.get(i);
+                    char indicator = (i == jobTable.size() - 1) ? '+'
+                        : (i == jobTable.size() - 2) ? '-' : ' ';
+                    System.out.println(String.format("[%d]%c  %-22s  %s &",
+                        job.jobNum, indicator, "Running", job.command));
+                }
             } else {
                 ProcessBuilder pb = new ProcessBuilder(cmdParts)
                     .directory(new File(currentDir));
@@ -148,14 +184,51 @@ public class Main {
                 }
 
                 try {
-                    pb.start().waitFor();
+                    Process process = pb.start();
+                    if (background) {
+                        int jobNum = nextJobNum();
+                        System.out.println("[" + jobNum + "] " + process.pid());
+                        jobTable.add(new Job(jobNum, process, String.join(" ", cmdParts)));
+                    } else {
+                        process.waitFor();
+                    }
                 } catch (IOException e) {
                     System.err.println(cmd + ": command not found");
                 } catch (InterruptedException e) {
                     // ignore
                 }
             }
+
+            checkCompletedJobs();
         }
+    }
+
+    private static void checkCompletedJobs() {
+        List<Integer> finishedIndices = new ArrayList<>();
+        for (int i = 0; i < jobTable.size(); i++) {
+            if (!jobTable.get(i).process.isAlive()) {
+                finishedIndices.add(i);
+            }
+        }
+        for (int idx : finishedIndices) {
+            Job job = jobTable.get(idx);
+            char indicator = (idx == jobTable.size() - 1) ? '+'
+                : (idx == jobTable.size() - 2) ? '-' : ' ';
+            System.out.println(String.format("[%d]%c  %-22s  %s",
+                job.jobNum, indicator, "Done", job.command));
+        }
+        for (int i = finishedIndices.size() - 1; i >= 0; i--) {
+            jobTable.remove((int) finishedIndices.get(i));
+        }
+    }
+
+    private static int nextJobNum() {
+        if (jobTable.isEmpty()) return 1;
+        int max = 0;
+        for (Job job : jobTable) {
+            if (job.jobNum > max) max = job.jobNum;
+        }
+        return max + 1;
     }
 
     private static String normalizePath(String path) {
@@ -266,4 +339,3 @@ public class Main {
         return null;
     }
 }
-
